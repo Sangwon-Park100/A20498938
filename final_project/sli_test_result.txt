@@ -1,0 +1,12 @@
+SLI test: 50 requests per page from this laptop
+SLO: 95% of requests within 120 ms, and every request returns 200
+
+Uploader page   http://itmo-444-544-app-alb-336875468.us-east-2.elb.amazonaws.com:8080/
+  50/50 OK   avg 47 ms   p50 27 ms   p95 32 ms   max 1032 ms   within 120 ms: 98%
+  SLO met
+
+Resume page, read from S3   http://itmo-444-544-app-alb-336875468.us-east-2.elb.amazonaws.com:8080/resume/412f82f5fcd9b58ca83f33c59f066cd0
+  50/50 OK   avg 61 ms   p50 54 ms   p95 72 ms   max 321 ms   within 120 ms: 98%
+  SLO met
+
+Result: SLO met for every page.

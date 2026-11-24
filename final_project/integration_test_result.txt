@@ -1,0 +1,15 @@
+Integration test against http://itmo-444-544-app-alb-336875468.us-east-2.elb.amazonaws.com:8080
+
+PASS 1  Uploader page loads, with the CSP rule form-action 'self'
+PASS 2  Viewer answers on port 8081
+PASS 3  A file over 100 KB is refused before Gemini is called
+       Building a resume from the sample files. Gemini takes 10 to 30 seconds...
+PASS 4  Upload builds a resume and redirects to the same port, in 9 s
+PASS 5  Resume page opens through the port 8080 rule, read from S3
+PASS 6  The same resume opens on the viewer port 8081
+PASS 7  Download uses a signed S3 link that expires in 300 seconds, and the file is a .docx
+PASS 8  An invalid email address is refused before SNS is called
+PASS 9  An unknown resume id shows a not found page
+
+9 of 9 checks passed.
+Resume page: http://itmo-444-544-app-alb-336875468.us-east-2.elb.amazonaws.com:8080/resume/412f82f5fcd9b58ca83f33c59f066cd0
