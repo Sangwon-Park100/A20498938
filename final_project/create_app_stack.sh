@@ -1,9 +1,8 @@
-#!/bin/bash
 set -e
 
 export $(grep -v '^#' .env | xargs)
 
-# FINAL PROJECT E2: account id, needed for the ARN of the SSM parameter
+
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 
 echo "== S3 bucket =="
@@ -16,8 +15,6 @@ else
     --create-bucket-configuration LocationConstraint="$AWS_REGION"
 fi
 
-# FINAL PROJECT E4: resumes are personal data, so S3 deletes everything under resumes/ after 1 day.
-# The rule is created here, because delete_app_stack.sh deletes the bucket and the rule with it.
 echo "== S3 lifecycle rule (resumes/ expires after 1 day) =="
 aws s3api put-bucket-lifecycle-configuration \
   --bucket "$BUCKET_NAME" \
@@ -37,8 +34,6 @@ aws iam create-role \
   --role-name "$UPLOADER_ROLE_NAME" \
   --assume-role-policy-document file://trust-policy.json 2>/dev/null || echo "Role exists, skipping."
 
-# FINAL PROJECT E2: the uploader saves resumes/<id>.json and resumes/<id>.docx (PutObjectCommand)
-# and reads the Gemini key from SSM (GetParameterCommand). It needs nothing else.
 cat > uploader-policy.json << EOF
 { "Version": "2012-10-17", "Statement": [
   { "Sid": "WriteResumesOnly", "Effect": "Allow", "Action": ["s3:PutObject"], "Resource": "arn:aws:s3:::${BUCKET_NAME}/resumes/*" },
@@ -65,9 +60,6 @@ aws iam create-role \
   --role-name "$VIEWER_ROLE_NAME" \
   --assume-role-policy-document file://trust-policy.json 2>/dev/null || echo "Role exists, skipping."
 
-# FINAL PROJECT E2: the viewer reads resumes/<id>.json and signs download links for resumes/<id>.docx
-# (GetObjectCommand), and emails links through one SNS topic (ListSubscriptionsByTopic, Subscribe, Publish).
-# No s3:ListBucket on purpose (Section 9.2).
 cat > viewer-policy.json << EOF
 { "Version": "2012-10-17", "Statement": [
   { "Sid": "ReadResumesOnly", "Effect": "Allow", "Action": ["s3:GetObject"], "Resource": "arn:aws:s3:::${BUCKET_NAME}/resumes/*" },
@@ -93,14 +85,9 @@ sleep 15
 
 echo "== Building user-data from uploader-app/ and viewer-app/ =="
 
-# FINAL PROJECT E3a: the new apps live in uploader-app/ and viewer-app/. app.js is gzipped
-# before base64 so the user-data stays under 16 KB. package.json is tiny, so it is only base64 encoded.
 UPLOADER_APP_JS_B64=$(gzip -9 -n -c uploader-app/app.js | base64 -w0)
 UPLOADER_PKG_JSON_B64=$(base64 -w0 uploader-app/package.json)
 
-# FINAL PROJECT: Node.js 22 instead of the old nodejs package (the AWS SDK v3 no longer supports Node.js 18).
-# FINAL PROJECT E3a: on the instance, base64-decode first, then gunzip.
-# FINAL PROJECT E3b: new uploader settings VIEWER_PORT, GEMINI_KEY_PARAM and GEMINI_MODEL, all from .env.
 cat > user-data-uploader.sh << EOF
 #!/bin/bash
 dnf update -y
@@ -140,11 +127,9 @@ systemctl start uploader.service
 EOF
 
 
-# FINAL PROJECT E3a: same as the uploader, gzip app.js before base64
 VIEWER_APP_JS_B64=$(gzip -9 -n -c viewer-app/app.js | base64 -w0)
 VIEWER_PKG_JSON_B64=$(base64 -w0 viewer-app/package.json)
 
-# FINAL PROJECT: Node.js 22. E3a: base64-decode, then gunzip. E3b: new viewer setting SNS_TOPIC_ARN from .env.
 cat > user-data-viewer.sh << EOF
 #!/bin/bash
 dnf update -y
@@ -181,7 +166,6 @@ systemctl enable viewer.service
 systemctl start viewer.service
 EOF
 
-# FINAL PROJECT E3c: print the size of each user-data file, and stop if one is too big
 for f in user-data-uploader.sh user-data-viewer.sh; do
   size=$(wc -c < "$f")
   echo "$f: $size bytes (limit 16384)"
@@ -427,10 +411,6 @@ else
     --region "$AWS_REGION" >/dev/null
 fi
 
-# FINAL PROJECT FIX: Chrome and Safari also apply the uploader's CSP (form-action 'self') to the redirect
-# that follows the upload, and :8081 is a different origin from :8080, so the browser stopped there.
-# Without changing app.js, the 8080 listener now also forwards /resume/* to the viewer, and the uploader
-# redirects to that same port (VIEWER_REDIRECT_PORT in .env). The 8081 listener still works as before.
 UPLOADER_LISTENER_ARN=$(aws elbv2 describe-listeners \
   --load-balancer-arn "$ALB_ARN" \
   --region "$AWS_REGION" \
@@ -461,8 +441,6 @@ ALB_DNS_NAME=$(aws elbv2 describe-load-balancers \
   --output text \
   --region "$AWS_REGION")
 echo "== Auto Scaling Groups (these launch the instances now, not run-instances) =="
-# FINAL PROJECT: health check grace period 300 seconds (was 120), because the first boot
-# now installs Node.js 22 and more npm packages before the app can answer health checks.
 
 EXISTING_UPLOADER_ASG=$(aws autoscaling describe-auto-scaling-groups \
   --auto-scaling-group-names "$UPLOADER_ASG_NAME" \
