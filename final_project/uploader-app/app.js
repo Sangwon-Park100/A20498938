@@ -1,6 +1,3 @@
-// Resume uploader (tier 1): takes a resume and a job description as .txt files, asks Gemini for a
-// Harvard-style resume, saves the result (JSON for the web page, .docx for download) in S3, and
-// sends the browser on to the viewer.
 const express = require('express');
 const multer = require('multer');
 const crypto = require('crypto');
@@ -17,10 +14,10 @@ const GEMINI_API_BASE = process.env.GEMINI_API_BASE || 'https://generativelangua
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
 const KEY_PARAM = process.env.GEMINI_KEY_PARAM || '/itmo-444/gemini-api-key';
 
-const MAX_FILE_BYTES = 100 * 1024;   // upload limit per file
-const MAX_TEXT_CHARS = 30000;        // text limit per file (keeps the Gemini request small)
+const MAX_FILE_BYTES = 100 * 1024;
+const MAX_TEXT_CHARS = 30000;
 const MIN_TEXT_CHARS = 50;
-const ALB_TIMEOUT_MS = 45000;        // the ALB gives up at 60 seconds, so we give up first
+const ALB_TIMEOUT_MS = 45000;
 
 class UserError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -29,12 +26,9 @@ class UserError extends Error {
 const log = (event, fields = {}) =>
   console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }));
 
-// ---- small helpers ----------------------------------------------------------------------
-
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Allows `max` requests per `windowMs` for each key (for example an IP address).
 function makeLimiter(max, windowMs) {
   const hits = new Map();
   return function allow(key, now = Date.now()) {
@@ -47,7 +41,6 @@ function makeLimiter(max, windowMs) {
   };
 }
 
-// Turns an uploaded file into clean text, or explains what is wrong with it.
 function cleanText(buffer, label) {
   let t = buffer.toString('utf8');
   if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
@@ -60,7 +53,6 @@ function cleanText(buffer, label) {
   return t;
 }
 
-// ---- Gemini -----------------------------------------------------------------------------
 
 const SYSTEM_PROMPT = `You turn a resume and a job description into a one page resume in the Harvard Office of Career Services style.
 
@@ -120,9 +112,6 @@ async function askGemini(ssm, prompt, fetchFn = fetch) {
   return text;
 }
 
-// ---- checking what Gemini sent back -----------------------------------------------------
-// Never trust the model's output. Check the shape, cap every length, and drop anything odd.
-
 const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, max) : '');
 const list = (v, maxItems) => (Array.isArray(v) ? v.slice(0, maxItems) : []);
 
@@ -163,11 +152,9 @@ function parseResume(text, jobText) {
   };
 }
 
-// ---- the .docx file ---------------------------------------------------------------------
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Cuts text into pieces and marks the pieces that are keywords: [{ text, bold }].
 function splitRuns(text, keywords) {
   if (!keywords.length) return [{ text, bold: false }];
   const words = [...keywords].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|');
@@ -179,7 +166,7 @@ function splitRuns(text, keywords) {
 }
 
 const FONT = 'Times New Roman';
-const RIGHT_EDGE = 10080; // text width in twips: 8.5 inch page minus two 0.75 inch margins
+const RIGHT_EDGE = 10080;
 
 async function buildDocx(resume) {
   const run = (text, o = {}) => new TextRun({ text, font: FONT, size: 22, ...o });
@@ -221,7 +208,7 @@ async function buildDocx(resume) {
   const doc = new Document({
     creator: 'Resume Builder',
     sections: [{
-      properties: { page: { size: { width: 12240, height: 15840 }, // US Letter
+      properties: { page: { size: { width: 12240, height: 15840 },
         margin: { top: 1080, bottom: 1080, left: 1080, right: 1080 } } },
       children: out,
     }],
@@ -229,7 +216,6 @@ async function buildDocx(resume) {
   return Packer.toBuffer(doc);
 }
 
-// ---- the web app ------------------------------------------------------------------------
 
 const page = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>
@@ -270,8 +256,8 @@ function createApp(deps = {}) {
   const s3 = deps.s3 || new S3Client({ region: process.env.AWS_REGION });
   const ssm = deps.ssm || new SSMClient({ region: process.env.AWS_REGION });
   const gemini = deps.askGemini || ((prompt) => askGemini(ssm, prompt));
-  const perIp = makeLimiter(10, 60 * 60 * 1000);   // 10 resumes per hour for each visitor
-  const overall = makeLimiter(200, 24 * 60 * 60 * 1000); // and 200 a day in total, to protect the free tier
+  const perIp = makeLimiter(10, 60 * 60 * 1000);
+  const overall = makeLimiter(200, 24 * 60 * 60 * 1000);
 
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -284,14 +270,14 @@ function createApp(deps = {}) {
 
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1); // the ALB is one hop in front of us, so req.ip is the visitor
+  app.set('trust proxy', 1);
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'");
     next();
   });
 
-  app.get('/', (req, res) => res.send(FORM)); // the ALB health check also lands here
+  app.get('/', (req, res) => res.send(FORM));
 
   app.post('/generate', (req, res) => {
     upload(req, res, async (err) => {
