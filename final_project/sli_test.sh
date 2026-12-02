@@ -1,9 +1,4 @@
 #!/bin/bash
-# SLI test for the Resume Builder, run against the live load balancer.
-# SLI: how long one page request takes, measured from this laptop, network time included.
-# SLO: 95 percent of requests finish within 120 ms, and every request returns 200.
-# Building a resume is not measured here: it waits for Gemini, which takes 10 to 30 seconds.
-# Usage: ./sli_test.sh [requests per page, default 50]
 set -u
 cd "$(dirname "$0")"
 if [ ! -f stack_outputs.env ]; then
@@ -20,7 +15,6 @@ VW="http://$ALB_DNS_NAME:$VIEWER_LISTENER_PORT"
 TIMES=$(mktemp)
 MISSED=0
 
-# measure <label> <url>: sends N requests one after another and prints the numbers
 measure() {
   local ok=0 code t i avg p50 p95 max fast
   : > "$TIMES"
