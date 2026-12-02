@@ -1,7 +1,3 @@
-#!/bin/bash
-# Part H: delete the two things that live outside create_app_stack.sh and delete_app_stack.sh,
-# the SNS topic and the SSM parameter with the Gemini key.
-# Run this once, only when the whole project is finished (not every time you rebuild).
 set -e
 
 export $(grep -v '^#' .env | xargs)
