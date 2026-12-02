@@ -18,20 +18,14 @@ The full report, with screenshots, test results and the short answers, is in [Fi
 
 | File | What it is |
 |---|---|
-| create_app_stack.sh | Builds the whole stack. Every change I made is marked with a FINAL PROJECT comment. |
+| create_app_stack.sh | Builds the whole stack. My changes are listed below under What I changed beyond the handout. |
 | delete_app_stack.sh | Deletes the stack and the S3 bucket. Unchanged from lab04. |
 | cleanup_project.sh | Deletes the SNS topic and the SSM parameter when the project is finished. |
-| uploader-app/, viewer-app/ | The two apps and their unit tests, copied from the handout. app.js is not changed. |
+| uploader-app/, viewer-app/ | The two apps and their unit tests, copied from the handout. I removed only the comments from app.js. The code is not changed. |
 | samples/ | The sample resume and job description from the handout. No real personal data. |
 | integration_test.sh | Tests the live stack end to end in 9 checks. |
 | sli_test.sh | Measures page response times against my SLO. |
 | integration_test_result.txt, sli_test_result.txt | Saved output of the two tests. |
-
-To list every change in the create script:
-
-```
-grep -n 'FINAL PROJECT' create_app_stack.sh
-```
 
 ## What I changed beyond the handout
 
