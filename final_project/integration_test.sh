@@ -1,8 +1,4 @@
 #!/bin/bash
-# Integration test for the Resume Builder, run against the live load balancer.
-# It follows the same path a classmate uses: upload page, Gemini, S3, the viewer and the download link.
-# Each run builds one resume, so it uses one Gemini call and one upload from the hourly limit.
-# Usage: ./integration_test.sh
 set -u
 cd "$(dirname "$0")"
 if [ ! -f stack_outputs.env ]; then
@@ -18,7 +14,6 @@ TMP=$(mktemp -d)
 PASSED=0
 FAILED=0
 
-# check <number> <what it shows> <0 if it passed> <detail shown only on failure>
 check() {
   if [ "$3" = "0" ]; then
     PASSED=$((PASSED + 1))
