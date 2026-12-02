@@ -1,5 +1,3 @@
-// Resume viewer (tier 2): shows the finished resume, lets you download the .docx, and emails a
-// download link to your inbox through Amazon SNS.
 const express = require('express');
 const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -10,7 +8,7 @@ const {
 const PORT = process.env.PORT || 3000;
 const BUCKET = process.env.BUCKET_NAME;
 const TOPIC_ARN = process.env.SNS_TOPIC_ARN;
-const LINK_SECONDS = 3600; // how long the emailed download link works
+const LINK_SECONDS = 3600;
 
 const ID_PATTERN = /^[a-f0-9]{32}$/;
 const EMAIL_PATTERN = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/;
@@ -33,12 +31,9 @@ function makeLimiter(max, windowMs) {
   };
 }
 
-// ---- drawing the resume as HTML ---------------------------------------------------------
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Escapes the text and wraps each key word in <strong>. The escaping happens FIRST on each piece,
-// so text that came from the AI service can never add tags to the page.
 function highlight(text, keywords) {
   if (!keywords.length) return esc(text);
   const words = [...keywords].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|');
@@ -111,11 +106,6 @@ const simplePage = (title, text) => `<!doctype html><html lang="en"><head><meta 
 <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:2rem auto;padding:0 1rem}</style></head>
 <body><h1>${esc(title)}</h1><p>${esc(text)}</p></body></html>`;
 
-// ---- emailing through SNS ---------------------------------------------------------------
-// SNS delivers plain text only: it cannot attach files. So the email carries a link to the .docx.
-// One topic serves every visitor. To keep one person's link out of another person's inbox, each
-// subscription has a filter policy ({"recipient": ["their address"]}) and every message is
-// published with a matching "recipient" attribute.
 
 async function findSubscription(sns, email) {
   let token;
@@ -128,7 +118,6 @@ async function findSubscription(sns, email) {
   return null;
 }
 
-// Returns 'sent', 'confirmation_requested' or 'waiting_for_confirmation'.
 async function emailResumeLink(sns, email, url) {
   const sub = await findSubscription(sns, email);
   if (!sub) {
@@ -149,7 +138,6 @@ async function emailResumeLink(sns, email, url) {
   return 'sent';
 }
 
-// ---- the web app ------------------------------------------------------------------------
 
 function createApp(deps = {}) {
   const s3 = deps.s3 || new S3Client({ region: process.env.AWS_REGION });
@@ -167,7 +155,6 @@ function createApp(deps = {}) {
       const out = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: `resumes/${id}.json` }));
       return JSON.parse(await out.Body.transformToString());
     } catch (e) {
-      // Without s3:ListBucket, S3 answers a missing key with AccessDenied. Treat both as "not found".
       if (e.name === 'NoSuchKey' || e.name === 'AccessDenied' || e.$metadata?.httpStatusCode === 404) return null;
       throw e;
     }
