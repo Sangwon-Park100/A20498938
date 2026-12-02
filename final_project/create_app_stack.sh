@@ -1,3 +1,4 @@
+#!/bin/bash
 set -e
 
 export $(grep -v '^#' .env | xargs)
