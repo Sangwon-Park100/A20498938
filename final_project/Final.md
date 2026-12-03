@@ -107,7 +107,7 @@ Line numbers are from the lab04 script.
 9. E3b, after line 137: the viewer gets SNS_TOPIC_ARN from .env.
 10. E3c, after line 151: print both user-data sizes, and stop if one is too big.
 11. Lines 412 and 435: health check grace period of 300 seconds instead of 120.
-12. Fix: Chrome blocked the redirect from port 8080 to 8081 because of form-action 'self'. An ALB rule now sends /resume/\* on port 8080 to the viewer, and the uploader redirects to port 8080, set by VIEWER_REDIRECT_PORT=8080. app.js is not changed.
+12. Fix: Chrome blocked the redirect from port 8080 to 8081 because of form-action 'self'. An ALB rule now sends /resume/\* on port 8080 to the viewer, and the uploader redirects to port 8080, set by VIEWER_REDIRECT_PORT=8080. The code in app.js is not changed.
 
 **IAM actions and code (E2)**
 
@@ -210,3 +210,71 @@ The user sees "That resume does not exist or has expired." Without ListBucket, n
 **7. Name two ways someone could abuse this site if it were left on the public internet, and one control in the code and one change to your deployment that would reduce each.**
 
 A bot could use up my Gemini quota. The code allows 10 resumes per hour per visitor, and I could add AWS WAF rate limits. Someone could make SNS email strangers. The code allows 6 emails per hour per visitor, and I could add a login or a CAPTCHA.
+
+**Tests and SLA**
+
+The unit tests from the handout use fake S3, SNS and Gemini. So I also tested the live stack from my laptop. The test scripts and their saved output are in the [final_project](final_project) folder.
+
+**Unit tests**
+
+Both apps: 13 passed, in the screenshots above. When I broke the viewer code on purpose, 2 tests failed.
+
+**Integration test**
+
+[integration_test.sh](final_project/integration_test.sh) runs against the live load balancer and follows the same path as a user. Each run builds one resume, so it uses one Gemini call.
+
+| Check | What it shows |
+|---|---|
+| 1 | The uploader page loads, with the CSP rule form-action 'self' |
+| 2 | The viewer answers on port 8081 |
+| 3 | A file over 100 KB is refused before Gemini is called |
+| 4 | An upload builds a resume and redirects to the same port, 8080 |
+| 5 | The resume page opens through the port 8080 rule and is read from S3 |
+| 6 | The same resume opens on the viewer port, 8081 |
+| 7 | The download is a signed S3 link that expires in 300 seconds, and the file is a real .docx |
+| 8 | An invalid email address is refused before SNS is called |
+| 9 | An unknown resume id shows a not found page |
+
+Result: 9 of 9 checks passed, and one full resume took 9 seconds. The output is in [integration_test_result.txt](final_project/integration_test_result.txt).
+
+**SLI test**
+
+SLI: how long one page request takes, measured from my laptop, network time included.
+
+SLO: 95 percent of requests finish within 120 ms, and every request returns 200.
+
+[sli_test.sh](final_project/sli_test.sh) sends 50 requests to each page, one after another.
+
+| Page | OK | p50 | p95 | Within 120 ms | SLO |
+|---|---|---|---|---|---|
+| Uploader page | 50 of 50 | 27 ms | 32 ms | 98% | Met |
+| Resume page, read from S3 | 50 of 50 | 54 ms | 72 ms | 98% | Met |
+
+The output is in [sli_test_result.txt](final_project/sli_test_result.txt). Building a resume is not part of this SLO, because it waits for Gemini.
+
+**SLA**
+
+One full transaction means: the user uploads two files, Gemini writes the resume, the uploader saves it to S3, and the resume page opens.
+
+- Target: within 30 seconds. The upload page itself tells the user that it usually takes 10 to 30 seconds.
+- Measured: 9 seconds, in check 4 of the integration test.
+- Limit: the uploader stops waiting for Gemini after 45 seconds, set at lines 20 and 100 of uploader-app/app.js. The load balancer's idle timeout is 60 seconds, so the user always gets a clear message instead of a gateway error.
+
+The services in that path promise uptime, not speed:
+
+| Service | What I use | SLA |
+|---|---|---|
+| Elastic Load Balancing | One ALB in two Availability Zones | 99.99% |
+| Amazon EC2 | One instance per tier, so the instance-level SLA applies | 99.5% for each instance |
+| Amazon S3 | S3 Standard | 99.9% |
+| Amazon SNS | Email through one topic | 99.9% |
+| AWS Systems Manager | A standard parameter that holds the Gemini key | None. The SLA covers only priced features, and standard parameters are free. |
+| Gemini | A free key from Google AI Studio | None found for the free tier. Gemini on Google Cloud promises 99.5%, or 95% for some models. |
+
+For the parts that have a number, I multiply the load balancer, the two instances, Gemini on Google Cloud, S3 and SNS:
+
+99.99% × 99.5% × 99.5% × 99.5% × 99.9% × 99.9% = about 98.3%
+
+That allows about 12 hours of downtime in a 30 day month. It is a best case, because my free Gemini key and my free SSM parameter have no SLA at all. My weakest link is one instance per tier. With two instances in two Availability Zones, EC2 would be covered by the 99.99% region-level SLA, and the total would rise to about 99.3%.
+
+Sources: [Elastic Load Balancing SLA](https://aws.amazon.com/elasticloadbalancing/sla/), [Amazon Compute SLA](https://aws.amazon.com/ec2-sla/), [Amazon S3 SLA](https://aws.amazon.com/s3/sla/), [Amazon Messaging SLA for SNS](https://aws.amazon.com/messaging/sla/), [AWS Systems Manager SLA](https://aws.amazon.com/systems-manager/sla/), [Systems Manager pricing](https://aws.amazon.com/systems-manager/pricing/), [Gemini on Google Cloud SLA](https://cloud.google.com/vertex-ai/generative-ai/sla)
