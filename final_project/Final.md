@@ -277,4 +277,4 @@ For the parts that have a number, I multiply the load balancer, the two instance
 
 That allows about 12 hours of downtime in a 30 day month. It is a best case, because my free Gemini key and my free SSM parameter have no SLA at all. My weakest link is one instance per tier. With two instances in two Availability Zones, EC2 would be covered by the 99.99% region-level SLA, and the total would rise to about 99.3%.
 
-Sources: [Elastic Load Balancing SLA](https://aws.amazon.com/elasticloadbalancing/sla/), [Amazon Compute SLA](https://aws.amazon.com/ec2-sla/), [Amazon S3 SLA](https://aws.amazon.com/s3/sla/), [Amazon Messaging SLA for SNS](https://aws.amazon.com/messaging/sla/), [AWS Systems Manager SLA](https://aws.amazon.com/systems-manager/sla/), [Systems Manager pricing](https://aws.amazon.com/systems-manager/pricing/), [Gemini on Google Cloud SLA](https://cloud.google.com/vertex-ai/generative-ai/sla)
+
